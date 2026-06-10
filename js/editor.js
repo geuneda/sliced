@@ -1,6 +1,9 @@
+import { clampBorder } from './nineslice.js';
+
 const HANDLES = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
 const HANDLE_DRAW = 7;
 const HANDLE_HIT = 6;
+const BORDER_HIT = 6;
 const MIN_CREATE = 2;
 const ZOOM_MIN = 0.05;
 const ZOOM_MAX = 64;
@@ -40,7 +43,9 @@ export class SliceEditor {
     this._panX = 0;
     this._panY = 0;
     this._dpr = window.devicePixelRatio || 1;
-    this._listeners = { change: [], select: [] };
+    this._listeners = { change: [], select: [], borderchange: [] };
+    this._mode = 'rects';
+    this._border = null;
     this._idSeq = 0;
     this._drag = null;
     this._draft = null;
@@ -77,8 +82,33 @@ export class SliceEditor {
     this._selectedId = null;
     this._draft = null;
     this._drag = null;
+    this._border = null;
     if (!this._fitToView()) this._needsFit = true;
     this._render();
+  }
+
+  setMode(mode) {
+    if (mode !== 'rects' && mode !== 'border') return;
+    if (mode === this._mode) return;
+    this._mode = mode;
+    this._drag = null;
+    this._draft = null;
+    this._render();
+  }
+
+  setBorder(border) {
+    if (!border) {
+      this._border = null;
+    } else if (this._img) {
+      this._border = clampBorder(border, this._img.naturalWidth, this._img.naturalHeight);
+    } else {
+      this._border = { ...border };
+    }
+    this._render();
+  }
+
+  getBorder() {
+    return this._border ? { ...this._border } : null;
   }
 
   setRects(rects) {
@@ -227,6 +257,21 @@ export class SliceEditor {
       return;
     }
     if (e.button !== 0 || !this._img) return;
+    if (this._mode === 'border') {
+      if (!this._border) return;
+      const hit = this._hitBorderGuide(pt);
+      if (hit.v || hit.h) {
+        this._canvas.setPointerCapture(e.pointerId);
+        this._drag = {
+          type: 'border',
+          v: hit.v,
+          h: hit.h,
+          startBorder: { ...this._border },
+          startImg: this._toImg(pt.x, pt.y),
+        };
+      }
+      return;
+    }
     this._canvas.setPointerCapture(e.pointerId);
     const ip = this._toImg(pt.x, pt.y);
     const handle = this._hitHandle(pt);
@@ -261,6 +306,23 @@ export class SliceEditor {
     const ip = this._toImg(pt.x, pt.y);
     const iw = this._img.naturalWidth;
     const ih = this._img.naturalHeight;
+    if (d.type === 'border') {
+      const dx = Math.round(ip.x - d.startImg.x);
+      const dy = Math.round(ip.y - d.startImg.y);
+      const b = { ...d.startBorder };
+      if (d.v === 'left') b.left = Math.max(0, d.startBorder.left + dx);
+      if (d.v === 'right') b.right = Math.max(0, d.startBorder.right - dx);
+      if (d.h === 'top') b.top = Math.max(0, d.startBorder.top + dy);
+      if (d.h === 'bottom') b.bottom = Math.max(0, d.startBorder.bottom - dy);
+      const next = clampBorder(b, iw, ih);
+      const cur = this._border;
+      if (next.left !== cur.left || next.right !== cur.right || next.top !== cur.top || next.bottom !== cur.bottom) {
+        this._border = next;
+        this._render();
+        this._emit('borderchange', { ...next });
+      }
+      return;
+    }
     if (d.type === 'move') {
       const dx = Math.round(ip.x - d.startImg.x);
       const dy = Math.round(ip.y - d.startImg.y);
@@ -358,7 +420,7 @@ export class SliceEditor {
       e.preventDefault();
       return;
     }
-    if ((e.key === 'Delete' || e.key === 'Backspace') && this._selectedId) {
+    if ((e.key === 'Delete' || e.key === 'Backspace') && this._selectedId && this._mode === 'rects') {
       e.preventDefault();
       const id = this._selectedId;
       this._rects = this._rects.filter((r) => r.id !== id);
@@ -383,6 +445,15 @@ export class SliceEditor {
     }
     if (!this._img || !pt) {
       this._canvas.style.cursor = 'default';
+      return;
+    }
+    if (this._mode === 'border') {
+      if (!this._border) {
+        this._canvas.style.cursor = 'default';
+        return;
+      }
+      const hit = this._hitBorderGuide(pt);
+      this._canvas.style.cursor = hit.v && hit.h ? 'move' : hit.v ? 'ew-resize' : hit.h ? 'ns-resize' : 'default';
       return;
     }
     const handle = this._hitHandle(pt);
@@ -413,6 +484,11 @@ export class SliceEditor {
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(this._img, origin.x, origin.y, iw, ih);
 
+    if (this._mode === 'border') {
+      this._drawBorderGuides(ctx);
+      return;
+    }
+
     for (const r of this._rects) {
       if (r.id !== this._selectedId) this._drawRect(ctx, r, false);
     }
@@ -428,6 +504,58 @@ export class SliceEditor {
       ctx.strokeRect(p.x + 0.5, p.y + 0.5, this._draft.w * this._zoom, this._draft.h * this._zoom);
       ctx.restore();
     }
+  }
+
+  _hitBorderGuide(pt) {
+    const b = this._border;
+    const iw = this._img.naturalWidth;
+    const ih = this._img.naturalHeight;
+    let v = null;
+    let h = null;
+    const lx = this._toScr(b.left, 0).x;
+    const rx = this._toScr(iw - b.right, 0).x;
+    if (Math.abs(pt.x - lx) <= BORDER_HIT) v = 'left';
+    else if (Math.abs(pt.x - rx) <= BORDER_HIT) v = 'right';
+    const ty = this._toScr(0, b.top).y;
+    const by = this._toScr(0, ih - b.bottom).y;
+    if (Math.abs(pt.y - ty) <= BORDER_HIT) h = 'top';
+    else if (Math.abs(pt.y - by) <= BORDER_HIT) h = 'bottom';
+    return { v, h };
+  }
+
+  _drawBorderGuides(ctx) {
+    const b = this._border;
+    if (!b) return;
+    const iw = this._img.naturalWidth;
+    const ih = this._img.naturalHeight;
+    const p0 = this._toScr(0, 0);
+    const p1 = this._toScr(iw, ih);
+    const lx = this._toScr(b.left, 0).x;
+    const rx = this._toScr(iw - b.right, 0).x;
+    const ty = this._toScr(0, b.top).y;
+    const by = this._toScr(0, ih - b.bottom).y;
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(79, 141, 240, 0.16)';
+    ctx.fillRect(p0.x, p0.y, lx - p0.x, p1.y - p0.y);
+    ctx.fillRect(rx, p0.y, p1.x - rx, p1.y - p0.y);
+    ctx.fillRect(lx, p0.y, rx - lx, ty - p0.y);
+    ctx.fillRect(lx, by, rx - lx, p1.y - by);
+
+    ctx.strokeStyle = '#7ee787';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([5, 4]);
+    ctx.beginPath();
+    ctx.moveTo(lx + 0.5, p0.y);
+    ctx.lineTo(lx + 0.5, p1.y);
+    ctx.moveTo(rx + 0.5, p0.y);
+    ctx.lineTo(rx + 0.5, p1.y);
+    ctx.moveTo(p0.x, ty + 0.5);
+    ctx.lineTo(p1.x, ty + 0.5);
+    ctx.moveTo(p0.x, by + 0.5);
+    ctx.lineTo(p1.x, by + 0.5);
+    ctx.stroke();
+    ctx.restore();
   }
 
   _drawRect(ctx, r, selected) {

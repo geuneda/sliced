@@ -1,5 +1,11 @@
 import assert from 'node:assert/strict';
-import { toUnityRect, buildJsonExport, buildUnityEditorScript } from '../js/exporter.js';
+import {
+  toUnityRect,
+  buildJsonExport,
+  buildUnityEditorScript,
+  buildNineSliceJson,
+  buildNineSliceEditorScript
+} from '../js/exporter.js';
 
 // toUnityRect: 좌상단 원점 -> 좌하단 원점 변환
 {
@@ -91,6 +97,54 @@ import { toUnityRect, buildJsonExport, buildUnityEditorScript } from '../js/expo
   assert.ok(cs.includes('SpriteAlignment.Center'));
   assert.ok(cs.includes('new Vector2(0.5f, 0.5f)'));
   assert.ok(cs.includes('PixelsPerUnit = 100f'));
+}
+
+// buildNineSliceJson 구조 검증
+{
+  const json = buildNineSliceJson({ left: 4, right: 6, top: 8, bottom: 2 }, 32, 24, 'frame');
+
+  assert.deepEqual(json.texture, { name: 'frame', width: 32, height: 24 });
+  assert.deepEqual(json.border, { left: 4, right: 6, top: 8, bottom: 2 });
+  // unityBorder: x=left, y=bottom, z=right, w=top
+  assert.deepEqual(json.unityBorder, { x: 4, y: 2, z: 6, w: 8 });
+  assert.doesNotThrow(() => JSON.stringify(json));
+}
+
+// buildNineSliceJson 보더 0
+{
+  const json = buildNineSliceJson({ left: 0, right: 0, top: 0, bottom: 0 }, 16, 16, 't');
+  assert.deepEqual(json.border, { left: 0, right: 0, top: 0, bottom: 0 });
+  assert.deepEqual(json.unityBorder, { x: 0, y: 0, z: 0, w: 0 });
+}
+
+// buildNineSliceEditorScript 토큰 검증
+{
+  const cs = buildNineSliceEditorScript({ left: 4, right: 6, top: 8, bottom: 2 }, 'frame', { pixelsPerUnit: 32 });
+
+  for (const token of [
+    'Tools/Sprite Slicer/Apply 9-Slice Border',
+    'SpriteImportMode.Single',
+    'importer.spriteBorder = Border',
+    'importer.SaveAndReimport()',
+    'TextureImporterType.Sprite',
+    'using UnityEditor;',
+    'using UnityEngine;'
+  ]) {
+    assert.ok(cs.includes(token), `missing token: ${token}`);
+  }
+
+  // Vector4(left, bottom, right, top) 리터럴
+  assert.ok(cs.includes('new Vector4(4f, 2f, 6f, 8f)'));
+  assert.ok(cs.includes('PixelsPerUnit = 32f'));
+  assert.ok(cs.includes('TextureName = "frame"'));
+}
+
+// buildNineSliceEditorScript 기본 옵션 (ppu 100) 및 이름 이스케이프
+{
+  const cs = buildNineSliceEditorScript({ left: 1, right: 1, top: 1, bottom: 1 }, 'ui "panel"');
+  assert.ok(cs.includes('PixelsPerUnit = 100f'));
+  assert.ok(cs.includes('new Vector4(1f, 1f, 1f, 1f)'));
+  assert.ok(cs.includes('TextureName = "ui \\"panel\\""'));
 }
 
 console.log('exporter.test.mjs: all tests passed');

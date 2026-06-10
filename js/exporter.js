@@ -147,6 +147,82 @@ ${sliceLines}
 `;
 }
 
+export function buildNineSliceJson(border, imageWidth, imageHeight, textureName) {
+  return {
+    texture: { name: textureName, width: imageWidth, height: imageHeight },
+    border: {
+      left: border.left,
+      right: border.right,
+      top: border.top,
+      bottom: border.bottom
+    },
+    unityBorder: { x: border.left, y: border.bottom, z: border.right, w: border.top }
+  };
+}
+
+export function buildNineSliceEditorScript(border, textureName, opts = {}) {
+  const pixelsPerUnit = opts.pixelsPerUnit ?? 100;
+  const { left, right, top, bottom } = border;
+
+  return `// Sprite Slicer 자동 생성 9-슬라이스 스크립트
+// 대상 텍스처: ${textureName}
+// Border (L/B/R/T): ${left}/${bottom}/${right}/${top}
+//
+// 사용법:
+// 1. 이 파일을 프로젝트의 Assets/Editor/ 폴더에 넣습니다.
+// 2. Project 창에서 대상 텍스처(${textureName})를 선택합니다.
+// 3. 메뉴에서 Tools/Sprite Slicer/Apply 9-Slice Border 를 실행합니다.
+//
+// 요구사항: Unity 2021.2 이상
+
+using UnityEditor;
+using UnityEngine;
+
+public static class SpriteSlicerApplyNineSlice
+{
+    private const string TextureName = "${escapeCSharpString(textureName)}";
+    private const float PixelsPerUnit = ${pixelsPerUnit}f;
+
+    // Unity spriteBorder: (x, y, z, w) = (left, bottom, right, top)
+    private static readonly Vector4 Border = new Vector4(${left}f, ${bottom}f, ${right}f, ${top}f);
+
+    [MenuItem("Tools/Sprite Slicer/Apply 9-Slice Border")]
+    private static void Apply()
+    {
+        var texture = Selection.activeObject as Texture2D;
+        if (texture == null)
+        {
+            EditorUtility.DisplayDialog("Sprite Slicer",
+                "Project 창에서 대상 텍스처를 먼저 선택하세요.", "확인");
+            return;
+        }
+
+        if (texture.name != TextureName)
+        {
+            Debug.LogWarning($"Sprite Slicer: 선택된 텍스처({texture.name})가 스크립트 대상({TextureName})과 다릅니다. 계속 진행합니다.");
+        }
+
+        var path = AssetDatabase.GetAssetPath(texture);
+        var importer = AssetImporter.GetAtPath(path) as TextureImporter;
+        if (importer == null)
+        {
+            EditorUtility.DisplayDialog("Sprite Slicer",
+                "TextureImporter를 가져올 수 없습니다.", "확인");
+            return;
+        }
+
+        importer.textureType = TextureImporterType.Sprite;
+        importer.spriteImportMode = SpriteImportMode.Single;
+        importer.spritePixelsPerUnit = PixelsPerUnit;
+        importer.spriteBorder = Border;
+        importer.SaveAndReimport();
+
+        Debug.Log($"Sprite Slicer: 9-슬라이스 보더 (L:{Border.x}, B:{Border.y}, R:{Border.z}, T:{Border.w})를 적용했습니다. ({path})");
+    }
+}
+`;
+}
+
 export function downloadText(filename, text) {
   const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
   const url = URL.createObjectURL(blob);

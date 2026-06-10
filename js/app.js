@@ -6,9 +6,12 @@ import {
   toUnityRect,
   buildJsonExport,
   buildUnityEditorScript,
+  buildNineSliceJson,
+  buildNineSliceEditorScript,
   downloadText,
   downloadSpritePngs,
 } from './exporter.js';
+import { detectBorders, clampBorder, drawNineSlice } from './nineslice.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -27,6 +30,8 @@ let currentImg = null;
 let currentImageData = null;
 let rects = [];
 let selectedId = null;
+let mode = 'auto';
+let border = null;
 
 function setStatus(text) {
   statusBar.textContent = text;
@@ -63,6 +68,7 @@ function onImageReady(img, fileName) {
   rects = [];
   selectedId = null;
   editor.setImage(img);
+  detectAndApplyBorder();
   dropZone.classList.add('has-image');
   imageInfo.textContent = `${fileName ? fileName + ' - ' : ''}${img.naturalWidth} x ${img.naturalHeight} px`;
   if (fileName) {
@@ -132,16 +138,23 @@ document.addEventListener('paste', (e) => {
 
 // ---------- 모드 탭 ----------
 
-function setMode(mode) {
-  const isAuto = mode === 'auto';
-  $('mode-auto').classList.toggle('active', isAuto);
-  $('mode-grid').classList.toggle('active', !isAuto);
-  $('panel-auto').classList.toggle('hidden', !isAuto);
-  $('panel-grid').classList.toggle('hidden', isAuto);
+function setMode(next) {
+  mode = next;
+  $('mode-auto').classList.toggle('active', mode === 'auto');
+  $('mode-grid').classList.toggle('active', mode === 'grid');
+  $('mode-nine').classList.toggle('active', mode === 'nine');
+  $('panel-auto').classList.toggle('hidden', mode !== 'auto');
+  $('panel-grid').classList.toggle('hidden', mode !== 'grid');
+  $('panel-nine').classList.toggle('hidden', mode !== 'nine');
+  editor.setMode(mode === 'nine' ? 'border' : 'rects');
+  $('btn-export-png').disabled = mode === 'nine';
+  renderUnityInfo();
+  renderPreview();
 }
 
 $('mode-auto').addEventListener('click', () => setMode('auto'));
 $('mode-grid').addEventListener('click', () => setMode('grid'));
+$('mode-nine').addEventListener('click', () => setMode('nine'));
 
 // ---------- 슬라이스 실행 ----------
 
@@ -214,6 +227,69 @@ editor.on('select', (id) => {
   renderUnityInfo();
   renderPreview();
 });
+
+// ---------- 9-슬라이스 보더 ----------
+
+const BORDER_KEYS = ['left', 'right', 'top', 'bottom'];
+
+function syncBorderInputs() {
+  if (!border) return;
+  for (const key of BORDER_KEYS) {
+    $('border-' + key).value = border[key];
+  }
+}
+
+function applyBorder(next) {
+  if (!currentImg) return;
+  border = clampBorder(next, currentImg.naturalWidth, currentImg.naturalHeight);
+  editor.setBorder(border);
+  syncBorderInputs();
+  renderUnityInfo();
+  renderPreview();
+}
+
+function detectAndApplyBorder() {
+  if (!currentImg) return;
+  const detected = detectBorders(getImageData(), {
+    tolerance: intValue('detect-tolerance', 8),
+  });
+  applyBorder(detected);
+}
+
+for (const key of BORDER_KEYS) {
+  $('border-' + key).addEventListener('change', () => {
+    if (!currentImg || !border) return;
+    applyBorder({ ...border, [key]: intValue('border-' + key, border[key]) });
+  });
+}
+
+$('btn-detect-border').addEventListener('click', () => {
+  if (!currentImg) {
+    setStatus('먼저 이미지를 불러오세요.');
+    return;
+  }
+  detectAndApplyBorder();
+  setStatus(
+    `보더 자동 감지: L ${border.left}, R ${border.right}, T ${border.top}, B ${border.bottom}`
+  );
+});
+
+editor.on('borderchange', (next) => {
+  border = next;
+  syncBorderInputs();
+  renderUnityInfo();
+  renderPreview();
+});
+
+function bindStretchSlider(id, valueId) {
+  $(id).addEventListener('input', () => {
+    $(valueId).textContent = $(id).value;
+    if (mode === 'nine') renderPreview();
+  });
+}
+
+bindStretchSlider('stretch-width', 'stretch-width-value');
+bindStretchSlider('stretch-height', 'stretch-height-value');
 
 // ---------- 스프라이트 목록 ----------
 
@@ -302,6 +378,17 @@ function selectedRect() {
 }
 
 function renderUnityInfo() {
+  if (mode === 'nine') {
+    if (!currentImg || !border) {
+      unityInfo.textContent = '이미지를 불러오면 보더 정보가 표시됩니다.';
+      return;
+    }
+    unityInfo.textContent =
+      `보더 (px): left ${border.left}, right ${border.right}, top ${border.top}, bottom ${border.bottom}\n` +
+      `Unity Border 입력값 (L/B/R/T): ${border.left}, ${border.bottom}, ${border.right}, ${border.top}\n` +
+      `spriteBorder = Vector4(${border.left}, ${border.bottom}, ${border.right}, ${border.top})`;
+    return;
+  }
   const rect = selectedRect();
   if (!rect || !currentImg) {
     unityInfo.textContent = '선택된 스프라이트 없음';
@@ -314,7 +401,24 @@ function renderUnityInfo() {
     `Unity Rect (좌하단 원점): x ${u.x}, y ${u.y}, width ${u.width}, height ${u.height}`;
 }
 
+function renderNinePreview() {
+  const w = intValue('stretch-width', 200);
+  const h = intValue('stretch-height', 200);
+  if (previewCanvas.width !== w) previewCanvas.width = w;
+  if (previewCanvas.height !== h) previewCanvas.height = h;
+  const ctx = previewCanvas.getContext('2d');
+  ctx.clearRect(0, 0, w, h);
+  if (!currentImg || !border) return;
+  drawNineSlice(ctx, currentImg, border, w, h);
+}
+
 function renderPreview() {
+  if (mode === 'nine') {
+    renderNinePreview();
+    return;
+  }
+  if (previewCanvas.width !== 200) previewCanvas.width = 200;
+  if (previewCanvas.height !== 200) previewCanvas.height = 200;
   const ctx = previewCanvas.getContext('2d');
   ctx.clearRect(0, 0, previewCanvas.width, previewCanvas.height);
   const rect = selectedRect();
@@ -346,7 +450,32 @@ function requireRects() {
   return true;
 }
 
+function requireBorder() {
+  if (!currentImg) {
+    setStatus('먼저 이미지를 불러오세요.');
+    return false;
+  }
+  if (!border) {
+    setStatus('보더가 없습니다. 자동 감지를 실행하거나 값을 입력하세요.');
+    return false;
+  }
+  return true;
+}
+
 $('btn-export-json').addEventListener('click', () => {
+  if (mode === 'nine') {
+    if (!requireBorder()) return;
+    const nineName = getTextureName();
+    const nineJson = buildNineSliceJson(
+      border,
+      currentImg.naturalWidth,
+      currentImg.naturalHeight,
+      nineName
+    );
+    downloadText(`${nineName}_9slice.json`, JSON.stringify(nineJson, null, 2));
+    setStatus('9-슬라이스 JSON 파일을 내보냈습니다.');
+    return;
+  }
   if (!requireRects()) return;
   const name = getTextureName();
   const json = buildJsonExport(
@@ -360,6 +489,15 @@ $('btn-export-json').addEventListener('click', () => {
 });
 
 $('btn-export-cs').addEventListener('click', () => {
+  if (mode === 'nine') {
+    if (!requireBorder()) return;
+    const nineScript = buildNineSliceEditorScript(border, getTextureName(), {
+      pixelsPerUnit: intValue('pixels-per-unit', 100),
+    });
+    downloadText('SpriteSlicerApplyNineSlice.cs', nineScript);
+    setStatus('9-슬라이스 에디터 스크립트(.cs)를 내보냈습니다. Assets/Editor/에 넣으세요.');
+    return;
+  }
   if (!requireRects()) return;
   const script = buildUnityEditorScript(
     rects,
@@ -376,6 +514,7 @@ $('btn-export-cs').addEventListener('click', () => {
 });
 
 $('btn-export-png').addEventListener('click', async () => {
+  if (mode === 'nine') return;
   if (!requireRects()) return;
   setStatus('PNG를 생성하는 중...');
   try {

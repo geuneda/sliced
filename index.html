@@ -23,6 +23,7 @@
         <div class="mode-tabs">
           <button id="mode-auto" class="mode-tab active" type="button">자동 (알파)</button>
           <button id="mode-grid" class="mode-tab" type="button">그리드</button>
+          <button id="mode-nine" class="mode-tab" type="button">9-슬라이스</button>
         </div>
 
         <div id="panel-auto" class="mode-panel">
@@ -99,6 +100,42 @@
           </div>
           <button id="btn-grid-slice" class="btn btn-primary" type="button">그리드 슬라이스 실행</button>
         </div>
+
+        <div id="panel-nine" class="mode-panel hidden">
+          <div class="field-row">
+            <div class="field">
+              <label for="border-left">보더 왼쪽 (L)</label>
+              <input type="number" id="border-left" value="0" min="0" step="1">
+            </div>
+            <div class="field">
+              <label for="border-right">보더 오른쪽 (R)</label>
+              <input type="number" id="border-right" value="0" min="0" step="1">
+            </div>
+          </div>
+          <div class="field-row">
+            <div class="field">
+              <label for="border-top">보더 위 (T)</label>
+              <input type="number" id="border-top" value="0" min="0" step="1">
+            </div>
+            <div class="field">
+              <label for="border-bottom">보더 아래 (B)</label>
+              <input type="number" id="border-bottom" value="0" min="0" step="1">
+            </div>
+          </div>
+          <div class="field">
+            <label for="detect-tolerance">감지 허용 오차</label>
+            <input type="number" id="detect-tolerance" value="8" min="0" max="255" step="1">
+          </div>
+          <button id="btn-detect-border" class="btn btn-primary" type="button">자동 감지</button>
+          <div class="field">
+            <label for="stretch-width">미리보기 너비: <span id="stretch-width-value">200</span>px</label>
+            <input type="range" id="stretch-width" value="200" min="8" max="400" step="1">
+          </div>
+          <div class="field">
+            <label for="stretch-height">미리보기 높이: <span id="stretch-height-value">200</span>px</label>
+            <input type="range" id="stretch-height" value="200" min="8" max="400" step="1">
+          </div>
+        </div>
       </section>
 
       <section class="section">
@@ -142,6 +179,7 @@
           <li>자동 또는 그리드 슬라이스 실행</li>
           <li>캔버스에서 드래그/리사이즈로 미세 조정</li>
           <li>JSON, .cs 스크립트 또는 PNG로 내보내기</li>
+          <li>9-슬라이스: 보더 4값을 입력/드래그로 조정하고 늘림 미리보기 확인 후 내보내기</li>
         </ol>
         <p class="help-keys">휠: 줌 / Space+드래그: 팬 / Delete: 선택 삭제 / 빈 곳 드래그: 새 영역</p>
       </section>

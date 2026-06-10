@@ -189,6 +189,16 @@ input[type="checkbox"] {
   height: 14px;
 }
 
+input[type="range"] {
+  width: 100%;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.field label span {
+  color: var(--text);
+}
+
 /* Buttons */
 .btn {
   padding: 8px;
@@ -203,6 +213,15 @@ input[type="checkbox"] {
 
 .btn:hover {
   border-color: var(--accent);
+}
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.btn:disabled:hover {
+  border-color: var(--border);
 }
 
 .btn-primary {

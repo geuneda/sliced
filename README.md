@@ -7,6 +7,7 @@
 
 - 스프라이트 시트 이미지에서 개별 스프라이트 영역(Rect)을 자동 또는 그리드로 추출
 - 캔버스에서 영역을 직접 이동/리사이즈/추가/삭제하며 미세 조정
+- 9-슬라이스 보더(left/right/top/bottom)를 자동 감지하고 늘림 미리보기로 확인
 - 결과를 JSON, Unity 에디터 스크립트(.cs), 개별 PNG(zip)로 내보내기
 
 ## 실행
@@ -34,6 +35,27 @@ python3 -m http.server 8000
    - 우측 목록에서 이름 더블클릭으로 이름 변경
 4. 내보내기 — 텍스처 이름, Pixels Per Unit, Pivot을 설정한 뒤 원하는 형식으로 내보내기
 
+## 9-슬라이스 모드
+
+UI 프레임처럼 늘려 쓰는 단일 스프라이트의 보더(Border)를 편집하는 모드입니다.
+
+1. 이미지를 불러오고 슬라이스 모드에서 "9-슬라이스" 탭을 선택합니다.
+   이미지 로드 시 보더가 자동 감지되어 초기값으로 채워집니다.
+2. 보더 조정
+   - 숫자 입력: 보더 왼쪽/오른쪽/위/아래 값을 직접 입력 (픽셀, 정수)
+   - 캔버스: 점선 가이드선을 드래그해 이동 (교차 지점은 두 축 동시 이동)
+   - "자동 감지" 버튼: 감지 허용 오차(채널당 색 차이)를 바꿔 다시 감지
+   - 제약 `left + right < 너비`, `top + bottom < 높이`는 자동으로 클램프됩니다
+3. 미리보기 — 미리보기 너비/높이 슬라이더로 9-슬라이스 늘림 결과를 우측 미리보기에서 확인
+4. 내보내기
+   - JSON: 보더 값과 Unity `spriteBorder`용 Vector4(x=left, y=bottom, z=right, w=top) 포함
+   - Unity 에디터 스크립트(.cs): `SpriteSlicerApplyNineSlice.cs`를 `Assets/Editor/`에 넣고
+     대상 텍스처를 선택한 뒤 `Tools > Sprite Slicer > Apply 9-Slice Border` 실행.
+     Sprite(Single) 모드를 유지한 채 `TextureImporter.spriteBorder`를 적용합니다
+   - 개별 PNG 내보내기는 9-슬라이스 모드에서 비활성화됩니다
+
+Unity Sprite Editor의 Border 필드 L/B/R/T에 우측 "선택 정보" 패널의 값을 그대로 입력해도 됩니다.
+
 ## Unity 적용 방법
 
 1. "Unity 에디터 스크립트 (.cs)" 버튼으로 `SpriteSlicerApplySlices.cs`를 내려받습니다.
@@ -55,7 +77,8 @@ Unity Sprite Editor 기준인 좌하단 원점으로 변환되어 있습니다
 index.html        레이아웃 (좌: 설정, 중앙: 캔버스, 우: 목록/미리보기)
 css/style.css     다크 테마 스타일
 js/slicer.js      슬라이스 계산 (DOM 비의존, node에서도 동작)
-js/editor.js      캔버스 편집기 (줌/팬/선택/이동/리사이즈/생성/삭제)
+js/nineslice.js   9-슬라이스 계산 (보더 감지/클램프/그리기, DOM 비의존)
+js/editor.js      캔버스 편집기 (줌/팬/선택/이동/리사이즈/생성/삭제, 보더 편집)
 js/exporter.js    JSON / C# 스크립트 / PNG 내보내기
 js/app.js         전체 연결 (파일 로드, UI 이벤트, 상태 표시)
 test/             node로 실행하는 테스트
@@ -66,4 +89,5 @@ test/             node로 실행하는 테스트
 ```bash
 node test/slicer.test.mjs
 node test/exporter.test.mjs
+node test/nineslice.test.mjs
 ```
