@@ -4,7 +4,8 @@ import {
   buildJsonExport,
   buildUnityEditorScript,
   buildNineSliceJson,
-  buildNineSliceEditorScript
+  buildNineSliceEditorScript,
+  downloadCanvasPng
 } from '../js/exporter.js';
 
 // toUnityRect: 좌상단 원점 -> 좌하단 원점 변환
@@ -117,6 +118,46 @@ import {
   assert.deepEqual(json.unityBorder, { x: 0, y: 0, z: 0, w: 0 });
 }
 
+// buildNineSliceJson opts 생략 시 unityImage 기본값 포함 (회귀)
+{
+  const json = buildNineSliceJson({ left: 4, right: 6, top: 8, bottom: 2 }, 32, 24, 'frame');
+  assert.deepEqual(json.unityImage, {
+    pixelsPerUnit: 100,
+    pixelsPerUnitMultiplier: 1,
+    canvasReferencePPU: 100
+  });
+  assert.doesNotThrow(() => JSON.stringify(json));
+}
+
+// buildNineSliceJson opts 지정 시 unityImage 반영
+{
+  const json = buildNineSliceJson(
+    { left: 4, right: 6, top: 8, bottom: 2 }, 32, 24, 'frame',
+    { pixelsPerUnit: 64, ppuMultiplier: 2.5, canvasRefPPU: 200 }
+  );
+  assert.deepEqual(json.unityImage, {
+    pixelsPerUnit: 64,
+    pixelsPerUnitMultiplier: 2.5,
+    canvasReferencePPU: 200
+  });
+  // 기존 필드는 그대로 유지
+  assert.deepEqual(json.border, { left: 4, right: 6, top: 8, bottom: 2 });
+  assert.deepEqual(json.unityBorder, { x: 4, y: 2, z: 6, w: 8 });
+}
+
+// buildNineSliceJson opts 일부만 지정 시 나머지는 기본값
+{
+  const json = buildNineSliceJson(
+    { left: 1, right: 1, top: 1, bottom: 1 }, 8, 8, 't',
+    { ppuMultiplier: 3 }
+  );
+  assert.deepEqual(json.unityImage, {
+    pixelsPerUnit: 100,
+    pixelsPerUnitMultiplier: 3,
+    canvasReferencePPU: 100
+  });
+}
+
 // buildNineSliceEditorScript 토큰 검증
 {
   const cs = buildNineSliceEditorScript({ left: 4, right: 6, top: 8, bottom: 2 }, 'frame', { pixelsPerUnit: 32 });
@@ -145,6 +186,86 @@ import {
   assert.ok(cs.includes('PixelsPerUnit = 100f'));
   assert.ok(cs.includes('new Vector4(1f, 1f, 1f, 1f)'));
   assert.ok(cs.includes('TextureName = "ui \\"panel\\""'));
+  // ppuMultiplier 생략 시 기본값 1로 사용법 주석 포함
+  assert.ok(cs.includes('Image 컴포넌트의 Pixels Per Unit Multiplier를 1로 설정하세요'));
+}
+
+// buildNineSliceEditorScript ppuMultiplier 지정 시 사용법 주석 반영
+{
+  const cs = buildNineSliceEditorScript(
+    { left: 4, right: 6, top: 8, bottom: 2 }, 'frame',
+    { pixelsPerUnit: 32, ppuMultiplier: 2.5 }
+  );
+  assert.ok(cs.includes('Image 컴포넌트의 Pixels Per Unit Multiplier를 2.5로 설정하세요'));
+  assert.ok(cs.includes('PixelsPerUnit = 32f'));
+}
+
+// buildNineSliceJson sourceTexture 미전달 시 키 자체가 없음 (회귀)
+{
+  const json = buildNineSliceJson({ left: 4, right: 6, top: 8, bottom: 2 }, 32, 24, 'frame');
+  assert.ok(!('sourceTexture' in json));
+}
+
+// buildNineSliceJson sourceTexture 전달 시 그대로 포함
+{
+  const json = buildNineSliceJson(
+    { left: 8, right: 8, top: 8, bottom: 8 }, 256, 256, 'bg',
+    {
+      ppuMultiplier: 0.25,
+      sourceTexture: {
+        originalWidth: 1024,
+        originalHeight: 1024,
+        scaledWidth: 256,
+        scaledHeight: 256,
+        scaleFactor: 4
+      }
+    }
+  );
+  assert.deepEqual(json.sourceTexture, {
+    originalWidth: 1024,
+    originalHeight: 1024,
+    scaledWidth: 256,
+    scaledHeight: 256,
+    scaleFactor: 4
+  });
+  // 기존 필드는 그대로 유지
+  assert.deepEqual(json.texture, { name: 'bg', width: 256, height: 256 });
+  assert.deepEqual(json.unityBorder, { x: 8, y: 8, z: 8, w: 8 });
+  assert.equal(json.unityImage.pixelsPerUnitMultiplier, 0.25);
+  assert.doesNotThrow(() => JSON.stringify(json));
+}
+
+// buildNineSliceEditorScript sourceTexture 미전달 시 축소 안내 줄 없음 (회귀)
+{
+  const cs = buildNineSliceEditorScript({ left: 1, right: 1, top: 1, bottom: 1 }, 't');
+  assert.ok(!cs.includes('축소한 것입니다'));
+}
+
+// buildNineSliceEditorScript sourceTexture 전달 시 축소 안내 줄 포함
+{
+  const cs = buildNineSliceEditorScript(
+    { left: 8, right: 8, top: 8, bottom: 8 }, 'bg',
+    {
+      ppuMultiplier: 0.25,
+      sourceTexture: {
+        originalWidth: 1024,
+        originalHeight: 1024,
+        scaledWidth: 256,
+        scaledHeight: 256,
+        scaleFactor: 4
+      }
+    }
+  );
+  assert.ok(cs.includes(
+    '// 이 텍스처는 1024x1024 원본을 1/4로 축소한 것입니다. RectTransform은 원본 크기로 두고 Multiplier를 0.25로 설정하세요.'
+  ));
+  assert.ok(cs.includes('Image 컴포넌트의 Pixels Per Unit Multiplier를 0.25로 설정하세요'));
+  assert.ok(cs.includes('new Vector4(8f, 8f, 8f, 8f)'));
+}
+
+// downloadCanvasPng export 스모크 테스트 (DOM 의존이라 node에서는 타입만 확인)
+{
+  assert.equal(typeof downloadCanvasPng, 'function');
 }
 
 console.log('exporter.test.mjs: all tests passed');

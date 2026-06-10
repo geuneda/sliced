@@ -286,7 +286,8 @@ input[type="range"] {
   outline: none;
 }
 
-#unity-info {
+#unity-info,
+#effective-border-info {
   white-space: pre-line;
 }
 
@@ -392,6 +393,87 @@ input[type="range"] {
   border: 1px solid var(--border);
   border-radius: 4px;
   image-rendering: pixelated;
+}
+
+.preview-wrap {
+  position: relative;
+  max-height: 320px;
+  overflow: auto;
+  background:
+    repeating-conic-gradient(#2a2d35 0% 25%, #20232a 0% 50%) 0 0 / 16px 16px;
+  border-radius: 4px;
+}
+
+.preview-wrap .preview-canvas {
+  display: block;
+}
+
+.preview-size-label {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  padding: 2px 6px;
+  background: rgba(22, 24, 29, 0.8);
+  color: var(--text);
+  font-size: 11px;
+  border-radius: 3px;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.preview-resize-handle {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  width: 14px;
+  height: 14px;
+  background: var(--accent);
+  border-radius: 3px;
+  cursor: nwse-resize;
+  opacity: 0.8;
+  z-index: 1;
+}
+
+.preview-resize-handle:hover {
+  opacity: 1;
+}
+
+.preview-size-label.hidden,
+.preview-resize-handle.hidden {
+  display: none;
+}
+
+/* Downscale */
+.downscale-presets .btn {
+  flex: 1;
+  padding: 6px 4px;
+}
+
+.downscale-custom-row {
+  display: flex;
+  gap: 8px;
+}
+
+.downscale-custom-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+.downscale-custom-row .btn {
+  flex-shrink: 0;
+  padding: 6px 12px;
+}
+
+/* Sub title (panel inner heading) */
+.sub-title {
+  margin-top: 8px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+  color: var(--text-dim);
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 4px;
 }
 
 /* Scrollbars */

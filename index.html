@@ -102,6 +102,26 @@
         </div>
 
         <div id="panel-nine" class="mode-panel hidden">
+          <div class="sub-title">다운스케일</div>
+          <div class="field-row downscale-presets">
+            <button id="btn-scale-half" class="btn" type="button">1/2</button>
+            <button id="btn-scale-quarter" class="btn" type="button">1/4</button>
+            <button id="btn-scale-eighth" class="btn" type="button">1/8</button>
+          </div>
+          <div class="field">
+            <label for="downscale-width">커스텀 너비 <span id="downscale-height-label"></span></label>
+            <div class="downscale-custom-row">
+              <input type="number" id="downscale-width" min="1" step="1">
+              <button id="btn-scale-custom" class="btn" type="button">적용</button>
+            </div>
+          </div>
+          <div class="field field-checkbox">
+            <input type="checkbox" id="downscale-nearest">
+            <label for="downscale-nearest">픽셀아트 (nearest)</label>
+          </div>
+          <button id="btn-scale-revert" class="btn" type="button" disabled>원본으로 되돌리기</button>
+          <div id="downscale-info" class="info-text">원본 크기 사용 중</div>
+          <div class="sub-title">보더</div>
           <div class="field-row">
             <div class="field">
               <label for="border-left">보더 왼쪽 (L)</label>
@@ -135,6 +155,26 @@
             <label for="stretch-height">미리보기 높이: <span id="stretch-height-value">200</span>px</label>
             <input type="range" id="stretch-height" value="200" min="8" max="400" step="1">
           </div>
+          <div class="sub-title">Unity 화면 시뮬레이션</div>
+          <div class="field">
+            <label for="ppu-multiplier">Pixels Per Unit Multiplier</label>
+            <input type="range" id="ppu-multiplier-range" value="1" min="0.1" max="10" step="0.05">
+            <input type="number" id="ppu-multiplier" value="1" min="0.1" max="10" step="0.05">
+          </div>
+          <div class="field">
+            <label for="canvas-ref-ppu">Canvas Reference PPU</label>
+            <input type="number" id="canvas-ref-ppu" value="100" min="1" step="1">
+          </div>
+          <div class="field field-checkbox">
+            <input type="checkbox" id="fill-center" checked>
+            <label for="fill-center">중앙 채우기 (Fill Center)</label>
+          </div>
+          <div class="field field-checkbox">
+            <input type="checkbox" id="show-original" checked>
+            <label for="show-original">원본 비교</label>
+          </div>
+          <div id="effective-border-info" class="info-text"></div>
+          <button id="btn-reset-stretch" class="btn" type="button">미리보기 원본 크기로</button>
         </div>
       </section>
 
@@ -169,6 +209,7 @@
         <button id="btn-export-json" class="btn" type="button">JSON 내보내기</button>
         <button id="btn-export-cs" class="btn" type="button">Unity 에디터 스크립트 (.cs)</button>
         <button id="btn-export-png" class="btn" type="button">개별 PNG 내보내기</button>
+        <button id="btn-export-small-png" class="btn" type="button" disabled>축소 PNG 내보내기</button>
         <button id="btn-clear" class="btn btn-danger" type="button">전체 삭제</button>
       </section>
 
@@ -207,7 +248,11 @@
       </section>
       <section class="section">
         <h2 class="section-title">미리보기</h2>
-        <canvas id="preview-canvas" class="preview-canvas" width="200" height="200"></canvas>
+        <div id="preview-wrap" class="preview-wrap">
+          <div id="preview-size-label" class="preview-size-label hidden">200 x 200 px</div>
+          <canvas id="preview-canvas" class="preview-canvas" width="200" height="200"></canvas>
+          <div id="preview-resize-handle" class="preview-resize-handle hidden"></div>
+        </div>
       </section>
     </aside>
   </div>

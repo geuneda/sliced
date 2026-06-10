@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { detectBorders, clampBorder, computeNineRegions, drawNineSlice } from '../js/nineslice.js';
+import { detectBorders, clampBorder, computeNineRegions, drawNineSlice, effectiveBorder } from '../js/nineslice.js';
 
 // 픽셀 함수 fill(x, y) => [r, g, b, a] 로 합성 imageData 생성
 function makeImage(width, height, fill) {
@@ -178,6 +178,119 @@ function framePixel(x, y, frame, interior) {
   const img = { width: 10, height: 10 };
   drawNineSlice(ctx, img, { left: 0, right: 0, top: 0, bottom: 0 }, 20, 20);
   assert.equal(calls.length, 1);
+}
+
+// computeNineRegions: borderScale=0.5 -> 대상 모서리 크기 절반, 소스 좌표는 불변
+{
+  const border = { left: 4, right: 6, top: 3, bottom: 5 };
+  const base = computeNineRegions(border, 20, 16, 40, 30);
+  const half = computeNineRegions(border, 20, 16, 40, 30, { borderScale: 0.5 });
+  assert.equal(half.length, 9);
+
+  // 모서리 대상 크기 절반
+  assert.equal(half[0].dw, 2);
+  assert.equal(half[0].dh, 1.5);
+  assert.equal(half[8].dw, 3);
+  assert.equal(half[8].dh, 2.5);
+
+  // 소스 좌표/크기는 borderScale과 무관
+  for (let i = 0; i < 9; i++) {
+    assert.equal(half[i].sx, base[i].sx);
+    assert.equal(half[i].sy, base[i].sy);
+    assert.equal(half[i].sw, base[i].sw);
+    assert.equal(half[i].sh, base[i].sh);
+  }
+
+  // 대상 좌표 연속/합 유지
+  assert.equal(half[0].dw + half[1].dw + half[2].dw, 40);
+  assert.equal(half[0].dh + half[3].dh + half[6].dh, 30);
+}
+
+// computeNineRegions: borderScale 적용 후 target이 모서리 합보다 작으면 비율 축소
+{
+  const border = { left: 8, right: 8, top: 8, bottom: 8 };
+  // borderScale 2 -> 스케일된 모서리 합 32 > dstW 16 -> 모서리 폭 8씩, 중앙 0
+  const regions = computeNineRegions(border, 24, 24, 16, 64, { borderScale: 2 });
+  assert.equal(regions[0].dw, 8);
+  assert.equal(regions[2].dw, 8);
+  assert.equal(regions[1].dw, 0);
+  // 세로는 여유 -> 모서리 높이 16씩
+  assert.equal(regions[0].dh, 16);
+  assert.equal(regions[6].dh, 16);
+  assert.equal(regions[3].dh, 32);
+}
+
+// computeNineRegions: fillCenter=false -> 중앙 영역 제외 (8개)
+{
+  const border = { left: 4, right: 4, top: 4, bottom: 4 };
+  const regions = computeNineRegions(border, 16, 16, 32, 32, { fillCenter: false });
+  assert.equal(regions.length, 8);
+  // 중앙(소스 4,4 시작 8x8)이 없어야 함
+  assert.ok(!regions.some((r) => r.sx === 4 && r.sy === 4));
+  // 나머지 8개는 기본 결과와 동일
+  const base = computeNineRegions(border, 16, 16, 32, 32);
+  const baseWithoutCenter = base.filter((_, i) => i !== 4);
+  assert.deepEqual(regions, baseWithoutCenter);
+}
+
+// computeNineRegions: opts 생략 시 기존 결과와 동일 (회귀)
+{
+  const border = { left: 4, right: 6, top: 3, bottom: 5 };
+  const noOpts = computeNineRegions(border, 20, 16, 40, 30);
+  const defaultOpts = computeNineRegions(border, 20, 16, 40, 30, { borderScale: 1, fillCenter: true });
+  assert.deepEqual(noOpts, defaultOpts);
+  assert.equal(noOpts.length, 9);
+  assert.equal(noOpts[0].dw, 4);
+  assert.equal(noOpts[0].dh, 3);
+}
+
+// drawNineSlice: opts 전달 (fillCenter=false -> 8회 호출)
+{
+  const calls = [];
+  const ctx = { imageSmoothingEnabled: true, drawImage: (...args) => calls.push(args.slice(1)) };
+  const img = { width: 24, height: 24 };
+  drawNineSlice(ctx, img, { left: 8, right: 8, top: 8, bottom: 8 }, 48, 48, { fillCenter: false });
+  assert.equal(calls.length, 8);
+}
+
+// drawNineSlice: borderScale 0.5 -> 첫 모서리 대상 폭 절반
+{
+  const calls = [];
+  const ctx = { imageSmoothingEnabled: true, drawImage: (...args) => calls.push(args.slice(1)) };
+  const img = { width: 24, height: 24 };
+  drawNineSlice(ctx, img, { left: 8, right: 8, top: 8, bottom: 8 }, 48, 48, { borderScale: 0.5 });
+  assert.equal(calls.length, 9);
+  // 좌상단 모서리: dw 8 * 0.5 = 4
+  assert.equal(calls[0][6], 4);
+}
+
+// effectiveBorder: 기본값(100/100/1) -> scale 1, 원본 그대로
+{
+  const e = effectiveBorder({ left: 27, right: 10, top: 5, bottom: 8 }, 100, 1);
+  assert.equal(e.scale, 1);
+  assert.equal(e.left, 27);
+  assert.equal(e.right, 10);
+  assert.equal(e.top, 5);
+  assert.equal(e.bottom, 8);
+}
+
+// effectiveBorder: 공식 border * canvasRefPPU / (spritePPU * multiplier)
+{
+  const e = effectiveBorder({ left: 27, right: 27, top: 27, bottom: 27 }, 100, 2);
+  assert.equal(e.scale, 0.5);
+  assert.equal(e.left, 13.5);
+  assert.equal(e.bottom, 13.5);
+}
+
+// effectiveBorder: canvasRefPPU 지정, 원값(반올림 없음) 반환
+{
+  const e = effectiveBorder({ left: 10, right: 20, top: 30, bottom: 40 }, 64, 1.5, 200);
+  const scale = 200 / (64 * 1.5);
+  assert.equal(e.scale, scale);
+  assert.equal(e.left, 10 * scale);
+  assert.equal(e.right, 20 * scale);
+  assert.equal(e.top, 30 * scale);
+  assert.equal(e.bottom, 40 * scale);
 }
 
 console.log('nineslice.test.mjs: all tests passed');

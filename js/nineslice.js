@@ -100,16 +100,25 @@ export function clampBorder(border, imageWidth, imageHeight) {
 }
 
 // 9개 영역의 소스/대상 좌표 계산. target이 모서리 합보다 작으면 모서리를 비율 축소.
-export function computeNineRegions(border, srcW, srcH, dstW, dstH) {
+// opts.borderScale: 대상 모서리/가장자리 크기 배율 (Unity 화면 보더 시뮬레이션용)
+// opts.fillCenter: false면 중앙 영역을 결과에서 제외
+export function computeNineRegions(border, srcW, srcH, dstW, dstH, opts = {}) {
+  const borderScale = opts.borderScale ?? 1;
+  const fillCenter = opts.fillCenter ?? true;
   const b = clampBorder(border, srcW, srcH);
 
-  const scaleX = b.left + b.right > 0 ? Math.min(1, dstW / (b.left + b.right)) : 1;
-  const scaleY = b.top + b.bottom > 0 ? Math.min(1, dstH / (b.top + b.bottom)) : 1;
+  const sbLeft = b.left * borderScale;
+  const sbRight = b.right * borderScale;
+  const sbTop = b.top * borderScale;
+  const sbBottom = b.bottom * borderScale;
 
-  const dLeft = b.left * scaleX;
-  const dRight = b.right * scaleX;
-  const dTop = b.top * scaleY;
-  const dBottom = b.bottom * scaleY;
+  const scaleX = sbLeft + sbRight > 0 ? Math.min(1, dstW / (sbLeft + sbRight)) : 1;
+  const scaleY = sbTop + sbBottom > 0 ? Math.min(1, dstH / (sbTop + sbBottom)) : 1;
+
+  const dLeft = sbLeft * scaleX;
+  const dRight = sbRight * scaleX;
+  const dTop = sbTop * scaleY;
+  const dBottom = sbBottom * scaleY;
 
   const sx = [0, b.left, srcW - b.right];
   const sw = [b.left, srcW - b.left - b.right, b.right];
@@ -124,6 +133,7 @@ export function computeNineRegions(border, srcW, srcH, dstW, dstH) {
   const regions = [];
   for (let row = 0; row < 3; row++) {
     for (let col = 0; col < 3; col++) {
+      if (!fillCenter && row === 1 && col === 1) continue;
       regions.push({
         sx: sx[col], sy: sy[row], sw: sw[col], sh: sh[row],
         dx: dx[col], dy: dy[row], dw: dw[col], dh: dh[row]
@@ -133,13 +143,25 @@ export function computeNineRegions(border, srcW, srcH, dstW, dstH) {
   return regions;
 }
 
-export function drawNineSlice(ctx, img, border, targetWidth, targetHeight) {
+export function drawNineSlice(ctx, img, border, targetWidth, targetHeight, opts = {}) {
   const srcW = img.naturalWidth || img.width;
   const srcH = img.naturalHeight || img.height;
-  const regions = computeNineRegions(border, srcW, srcH, targetWidth, targetHeight);
+  const regions = computeNineRegions(border, srcW, srcH, targetWidth, targetHeight, opts);
   ctx.imageSmoothingEnabled = false;
   for (const r of regions) {
     if (r.sw <= 0 || r.sh <= 0 || r.dw <= 0 || r.dh <= 0) continue;
     ctx.drawImage(img, r.sx, r.sy, r.sw, r.sh, r.dx, r.dy, r.dw, r.dh);
   }
+}
+
+// Unity UI Image(Sliced) 화면 보더 두께: border_px * canvasRefPPU / (spritePPU * multiplier)
+export function effectiveBorder(border, spritePPU, multiplier, canvasRefPPU = 100) {
+  const scale = canvasRefPPU / (spritePPU * multiplier);
+  return {
+    left: border.left * scale,
+    right: border.right * scale,
+    top: border.top * scale,
+    bottom: border.bottom * scale,
+    scale
+  };
 }

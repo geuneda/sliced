@@ -147,7 +147,12 @@ ${sliceLines}
 `;
 }
 
-export function buildNineSliceJson(border, imageWidth, imageHeight, textureName) {
+export function buildNineSliceJson(border, imageWidth, imageHeight, textureName, opts = {}) {
+  const pixelsPerUnit = opts.pixelsPerUnit ?? 100;
+  const ppuMultiplier = opts.ppuMultiplier ?? 1;
+  const canvasRefPPU = opts.canvasRefPPU ?? 100;
+  const sourceTexture = opts.sourceTexture;
+
   return {
     texture: { name: textureName, width: imageWidth, height: imageHeight },
     border: {
@@ -156,13 +161,35 @@ export function buildNineSliceJson(border, imageWidth, imageHeight, textureName)
       top: border.top,
       bottom: border.bottom
     },
-    unityBorder: { x: border.left, y: border.bottom, z: border.right, w: border.top }
+    unityBorder: { x: border.left, y: border.bottom, z: border.right, w: border.top },
+    unityImage: {
+      pixelsPerUnit,
+      pixelsPerUnitMultiplier: ppuMultiplier,
+      canvasReferencePPU: canvasRefPPU
+    },
+    ...(sourceTexture
+      ? {
+          sourceTexture: {
+            originalWidth: sourceTexture.originalWidth,
+            originalHeight: sourceTexture.originalHeight,
+            scaledWidth: sourceTexture.scaledWidth,
+            scaledHeight: sourceTexture.scaledHeight,
+            scaleFactor: sourceTexture.scaleFactor
+          }
+        }
+      : {})
   };
 }
 
 export function buildNineSliceEditorScript(border, textureName, opts = {}) {
   const pixelsPerUnit = opts.pixelsPerUnit ?? 100;
+  const ppuMultiplier = opts.ppuMultiplier ?? 1;
+  const sourceTexture = opts.sourceTexture;
   const { left, right, top, bottom } = border;
+
+  const downscaleLine = sourceTexture
+    ? `\n// 이 텍스처는 ${sourceTexture.originalWidth}x${sourceTexture.originalHeight} 원본을 1/${sourceTexture.scaleFactor}로 축소한 것입니다. RectTransform은 원본 크기로 두고 Multiplier를 ${ppuMultiplier}로 설정하세요.`
+    : '';
 
   return `// Sprite Slicer 자동 생성 9-슬라이스 스크립트
 // 대상 텍스처: ${textureName}
@@ -172,6 +199,7 @@ export function buildNineSliceEditorScript(border, textureName, opts = {}) {
 // 1. 이 파일을 프로젝트의 Assets/Editor/ 폴더에 넣습니다.
 // 2. Project 창에서 대상 텍스처(${textureName})를 선택합니다.
 // 3. 메뉴에서 Tools/Sprite Slicer/Apply 9-Slice Border 를 실행합니다.
+// 4. Image 컴포넌트의 Pixels Per Unit Multiplier를 ${ppuMultiplier}로 설정하세요.${downscaleLine}
 //
 // 요구사항: Unity 2021.2 이상
 
@@ -244,6 +272,19 @@ function downloadBlob(filename, blob) {
   a.click();
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
+}
+
+export function downloadCanvasPng(canvas, filename) {
+  return new Promise((resolve, reject) => {
+    canvas.toBlob((blob) => {
+      if (blob) {
+        downloadBlob(filename, blob);
+        resolve();
+      } else {
+        reject(new Error('PNG 생성에 실패했습니다.'));
+      }
+    }, 'image/png');
+  });
 }
 
 function rectToPngBlob(img, rect) {
