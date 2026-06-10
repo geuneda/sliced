@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sprite Slicer - Unity 스프라이트 슬라이서</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <h1 class="app-title">Sprite Slicer</h1>
+
+      <section class="section">
+        <h2 class="section-title">이미지</h2>
+        <label class="file-label" for="file-input">이미지 파일 선택</label>
+        <input type="file" id="file-input" accept="image/*">
+        <div id="image-info" class="info-text">이미지 없음</div>
+      </section>
+
+      <section class="section">
+        <h2 class="section-title">슬라이스 모드</h2>
+        <div class="mode-tabs">
+          <button id="mode-auto" class="mode-tab active" type="button">자동 (알파)</button>
+          <button id="mode-grid" class="mode-tab" type="button">그리드</button>
+        </div>
+
+        <div id="panel-auto" class="mode-panel">
+          <div class="field">
+            <label for="alpha-threshold">알파 임계값</label>
+            <input type="number" id="alpha-threshold" value="1" min="0" max="255" step="1">
+          </div>
+          <div class="field">
+            <label for="min-size">최소 크기 (px)</label>
+            <input type="number" id="min-size" value="4" min="1" step="1">
+          </div>
+          <div class="field">
+            <label for="merge-distance">병합 거리 (px)</label>
+            <input type="number" id="merge-distance" value="0" min="0" step="1">
+          </div>
+          <div class="field">
+            <label for="padding">패딩 (px)</label>
+            <input type="number" id="padding" value="0" min="0" step="1">
+          </div>
+          <button id="btn-auto-slice" class="btn btn-primary" type="button">자동 슬라이스 실행</button>
+        </div>
+
+        <div id="panel-grid" class="mode-panel hidden">
+          <div class="field">
+            <label for="grid-mode">그리드 방식</label>
+            <select id="grid-mode">
+              <option value="cellSize">셀 크기 지정</option>
+              <option value="cellCount">셀 개수 지정</option>
+            </select>
+          </div>
+          <div class="field-row">
+            <div class="field">
+              <label for="cell-width">셀 너비</label>
+              <input type="number" id="cell-width" value="32" min="1" step="1">
+            </div>
+            <div class="field">
+              <label for="cell-height">셀 높이</label>
+              <input type="number" id="cell-height" value="32" min="1" step="1">
+            </div>
+          </div>
+          <div class="field-row">
+            <div class="field">
+              <label for="grid-cols">열 수</label>
+              <input type="number" id="grid-cols" value="4" min="1" step="1">
+            </div>
+            <div class="field">
+              <label for="grid-rows">행 수</label>
+              <input type="number" id="grid-rows" value="4" min="1" step="1">
+            </div>
+          </div>
+          <div class="field-row">
+            <div class="field">
+              <label for="grid-offset-x">오프셋 X</label>
+              <input type="number" id="grid-offset-x" value="0" min="0" step="1">
+            </div>
+            <div class="field">
+              <label for="grid-offset-y">오프셋 Y</label>
+              <input type="number" id="grid-offset-y" value="0" min="0" step="1">
+            </div>
+          </div>
+          <div class="field-row">
+            <div class="field">
+              <label for="grid-padding-x">간격 X</label>
+              <input type="number" id="grid-padding-x" value="0" min="0" step="1">
+            </div>
+            <div class="field">
+              <label for="grid-padding-y">간격 Y</label>
+              <input type="number" id="grid-padding-y" value="0" min="0" step="1">
+            </div>
+          </div>
+          <div class="field field-checkbox">
+            <input type="checkbox" id="grid-trim-empty">
+            <label for="grid-trim-empty">빈 셀 제외</label>
+          </div>
+          <button id="btn-grid-slice" class="btn btn-primary" type="button">그리드 슬라이스 실행</button>
+        </div>
+      </section>
+
+      <section class="section">
+        <h2 class="section-title">공통 설정</h2>
+        <div class="field">
+          <label for="texture-name">텍스처 이름</label>
+          <input type="text" id="texture-name" value="texture" spellcheck="false">
+        </div>
+        <div class="field">
+          <label for="pixels-per-unit">Pixels Per Unit</label>
+          <input type="number" id="pixels-per-unit" value="100" min="1" step="1">
+        </div>
+        <div class="field">
+          <label for="pivot-select">Pivot</label>
+          <select id="pivot-select">
+            <option value="Center">Center</option>
+            <option value="TopLeft">Top Left</option>
+            <option value="Top">Top</option>
+            <option value="TopRight">Top Right</option>
+            <option value="Left">Left</option>
+            <option value="Right">Right</option>
+            <option value="BottomLeft">Bottom Left</option>
+            <option value="Bottom">Bottom</option>
+            <option value="BottomRight">Bottom Right</option>
+          </select>
+        </div>
+      </section>
+
+      <section class="section">
+        <h2 class="section-title">내보내기</h2>
+        <button id="btn-export-json" class="btn" type="button">JSON 내보내기</button>
+        <button id="btn-export-cs" class="btn" type="button">Unity 에디터 스크립트 (.cs)</button>
+        <button id="btn-export-png" class="btn" type="button">개별 PNG 내보내기</button>
+        <button id="btn-clear" class="btn btn-danger" type="button">전체 삭제</button>
+      </section>
+
+      <section class="section help">
+        <h2 class="section-title">사용법</h2>
+        <ol>
+          <li>이미지를 선택하거나 캔버스에 드래그/붙여넣기</li>
+          <li>자동 또는 그리드 슬라이스 실행</li>
+          <li>캔버스에서 드래그/리사이즈로 미세 조정</li>
+          <li>JSON, .cs 스크립트 또는 PNG로 내보내기</li>
+        </ol>
+        <p class="help-keys">휠: 줌 / Space+드래그: 팬 / Delete: 선택 삭제 / 빈 곳 드래그: 새 영역</p>
+      </section>
+    </aside>
+
+    <main class="canvas-area">
+      <div id="drop-zone" class="drop-zone">
+        <canvas id="canvas"></canvas>
+        <div class="drop-hint">
+          <p>이미지를 여기로 드래그하거나</p>
+          <p>Ctrl+V / Cmd+V로 붙여넣으세요</p>
+        </div>
+      </div>
+      <div id="status-bar" class="status-bar">이미지를 불러와 시작하세요</div>
+    </main>
+
+    <aside class="panel-right">
+      <section class="section section-grow">
+        <h2 class="section-title">스프라이트 목록</h2>
+        <div id="sprite-list" class="sprite-list"></div>
+      </section>
+      <section class="section">
+        <h2 class="section-title">선택 정보 (Unity 좌표)</h2>
+        <div id="unity-info" class="info-text">선택된 스프라이트 없음</div>
+      </section>
+      <section class="section">
+        <h2 class="section-title">미리보기</h2>
+        <canvas id="preview-canvas" class="preview-canvas" width="200" height="200"></canvas>
+      </section>
+    </aside>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
